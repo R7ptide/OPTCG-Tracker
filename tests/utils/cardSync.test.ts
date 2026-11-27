@@ -195,12 +195,21 @@ describe("toCardRows with pack details", () => {
   });
 
   it("falls back to the base card's text for a manual alt art with none", () => {
-    const baseId = MANUAL_ID.split("_")[0];
-    const row = toCardRows(
-      {},
-      toCardDetails([{ id: baseId, effect: "Base text", block_number: 2 }]),
-    ).find((r) => r.id === MANUAL_ID);
+    // A synthetic entry, so this doesn't depend on which real manual cards
+    // have had their text filled in.
+    const id = "ZZ99-001_m1";
+    MANUAL_CARDS[id] = { name: "No Text Yet" };
+    try {
+      const row = toCardRows(
+        {},
+        toCardDetails([
+          { id: "ZZ99-001", effect: "Base text", block_number: 2 },
+        ]),
+      ).find((r) => r.id === id);
 
-    expect(row).toMatchObject({ effect: "Base text", block_number: 2 });
+      expect(row).toMatchObject({ effect: "Base text", block_number: 2 });
+    } finally {
+      delete MANUAL_CARDS[id];
+    }
   });
 });

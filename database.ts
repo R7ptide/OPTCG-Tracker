@@ -23,6 +23,12 @@ export type CardRow = {
   block_number: number | null;
 };
 
+export type SetRow = {
+  set_id: string;
+  // Pack title from packs.json; null when no pack names this set.
+  name: string | null;
+};
+
 export type CollectionRow = {
   card_id: string;
   quantity: number;
@@ -197,6 +203,21 @@ const MIGRATIONS: Migration[] = [
     // Existing installs have no effect text yet. Dropping the stored commit
     // makes the next launch offer a sync that fills it in.
     db.execSync(`DELETE FROM settings WHERE key = 'cardsCommit';`);
+  },
+  (db) => {
+    db.execSync(`
+      CREATE TABLE IF NOT EXISTS sets (
+        set_id TEXT PRIMARY KEY NOT NULL,
+        name TEXT
+      );
+
+      -- Existing installs already hold their cards, so seed the set list from
+      -- them and the sets show up immediately; names arrive on the next refresh.
+      INSERT OR IGNORE INTO sets (set_id)
+      SELECT DISTINCT set_id FROM cards
+      WHERE set_id GLOB 'OP[0-9]*' OR set_id GLOB 'EB[0-9]*'
+         OR set_id GLOB 'ST[0-9]*' OR set_id GLOB 'PRB[0-9]*';
+    `);
   },
 ];
 

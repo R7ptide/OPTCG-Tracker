@@ -18,6 +18,7 @@ describe("initDB", () => {
       "deck_cards",
       "decks",
       "matches",
+      "sets",
       "settings",
       "tournaments",
     ]);

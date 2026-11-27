@@ -5,30 +5,14 @@ import {
   USE_FALLBACK,
   serverUrls,
 } from "./server";
-import { parseSets, type GameDataSets, type PacksJson } from "../utils/sets";
+import { parsePacks, type PacksJson } from "../utils/sets";
+import { type SetRow } from "../database";
 
-const GAME_DATA_CACHE_KEY = "@game_data_sets";
+// The old network-fed set cache, replaced by the local `sets` table.
+const LEGACY_GAME_DATA_CACHE_KEY = "@game_data_sets";
 
-const range = (count: number, prefix: string): string[] =>
-  Array.from(
-    { length: count },
-    (_, i) => `${prefix}${String(i + 1).padStart(2, "0")}`,
-  );
-
-// Last-resort lists for a first launch with no server and no cache.
-const DEFAULT_SETS: GameDataSets = {
-  mainSets: range(17, "OP"),
-  extraBoosters: range(4, "EB"),
-  starterDecks: range(36, "ST"),
-  premiumBoosters: range(2, "PRB"),
-};
-
-const EMPTY_SETS: GameDataSets = {
-  mainSets: [],
-  extraBoosters: [],
-  starterDecks: [],
-  premiumBoosters: [],
-};
+export const clearLegacySetCache = (): Promise<void> =>
+  AsyncStorage.removeItem(LEGACY_GAME_DATA_CACHE_KEY).catch(() => {});
 
 const fetchPacks = async (url: string): Promise<PacksJson> => {
   const response = await fetch(url, {
@@ -38,29 +22,34 @@ const fetchPacks = async (url: string): Promise<PacksJson> => {
   return response.json();
 };
 
-export const fetchGameData = async (): Promise<GameDataSets> => {
-  try {
-    return await loadSets(serverUrls.packs);
-  } catch (error) {
-    // Without the fallback, surface the failure instead of masking it.
-    if (!USE_FALLBACK) {
-      console.error("Failed to load sets from server:", error);
-      return EMPTY_SETS;
-    }
-  }
-
-  try {
-    return await loadSets(GITHUB_PACKS_URL);
-  } catch {
-    const cached = await AsyncStorage.getItem(GAME_DATA_CACHE_KEY);
-    return cached ? JSON.parse(cached) : DEFAULT_SETS;
-  }
+const loadSetRows = async (url: string): Promise<SetRow[]> => {
+  const rows = parsePacks(await fetchPacks(url));
+  // A 200 with no usable labels is a bad response, not "no sets": treating it
+  // as a failure keeps it from ever reaching the database.
+  if (rows.length === 0) throw new Error(`No sets found in ${url}`);
+  return rows;
 };
 
-const loadSets = async (url: string): Promise<GameDataSets> => {
-  const sets = parseSets(await fetchPacks(url));
-  await AsyncStorage.setItem(GAME_DATA_CACHE_KEY, JSON.stringify(sets));
-  return sets;
+// Fetches the sets and their names from the server. GitHub is only tried when
+// asked to (a first install with no sets stored yet). Any failure returns
+// [], so the caller keeps whatever is already stored.
+export const fetchSetRows = async (
+  allowGithubFallback: boolean,
+): Promise<SetRow[]> => {
+  try {
+    return await loadSetRows(serverUrls.packs);
+  } catch (error) {
+    console.warn("Failed to load sets from server:", error);
+  }
+
+  if (!allowGithubFallback || !USE_FALLBACK) return [];
+
+  try {
+    return await loadSetRows(GITHUB_PACKS_URL);
+  } catch (error) {
+    console.warn("Failed to load sets from GitHub:", error);
+    return [];
+  }
 };
 
 export type FilterKey = "colors" | "types" | "rarities";
