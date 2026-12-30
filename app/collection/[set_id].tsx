@@ -5,6 +5,7 @@ import { useLocalSearchParams, Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useSettings } from "../../contexts/SettingsContext";
+import { useGameData } from "../../contexts/GameDataContext";
 import { useFilters } from "../../hooks/useFilters";
 import { useCardQuantityActions } from "../../hooks/useCardQuantityActions";
 import { getOwnedForSet } from "../../repositories/collection";
@@ -27,6 +28,7 @@ export default function SetDetails() {
   const params = useLocalSearchParams<{ set_id: string }>();
   const set_id = params.set_id;
   const { showMissing, colors } = useSettings();
+  const { getSetName } = useGameData();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { filters, setSearchName, toggle, toggleMissingPlayset } = useFilters();
 
@@ -63,6 +65,7 @@ export default function SetDetails() {
     <View style={styles.container}>
       <Stack.Screen
         options={{
+          title: `${set_id} - Set Details`,
           headerRight: () => (
             <TouchableOpacity
               onPress={() => setIsMenuOpen(true)}
@@ -75,7 +78,9 @@ export default function SetDetails() {
       />
 
       <View style={styles.headerBox}>
-        <Text style={styles.title}>{set_id} Collection</Text>
+        <Text style={styles.title} numberOfLines={2}>
+          {getSetName(set_id) ?? `${set_id} Collection`}
+        </Text>
         <Text style={styles.statsText}>
           {setStats.unique} / {setStats.total} Unique Variants Collected
         </Text>
@@ -161,6 +166,8 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
       fontSize: typography.sizes.xxl,
       fontWeight: "bold",
+      textAlign: "center",
+      paddingHorizontal: spacing.md,
     },
     statsText: {
       color: colors.textMuted,

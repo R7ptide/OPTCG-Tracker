@@ -15,6 +15,18 @@ export type CardRow = {
   set_id: string | null;
   traits: string | null;
   counter: number | null;
+  pack_id: string | null;
+  // "" means the pack was synced and the card has no text; null means the
+  // text was never synced (or its pack failed) so the stored value is kept.
+  effect: string | null;
+  trigger_text: string | null;
+  block_number: number | null;
+};
+
+export type SetRow = {
+  set_id: string;
+  // Pack title from packs.json; null when no pack names this set.
+  name: string | null;
 };
 
 export type CollectionRow = {
@@ -176,6 +188,36 @@ const MIGRATIONS: Migration[] = [
     if (!hasColumn(db, "cards", "counter")) {
       db.execSync(`ALTER TABLE cards ADD COLUMN counter INTEGER;`);
     }
+  },
+  (db) => {
+    for (const [column, type] of [
+      ["pack_id", "TEXT"],
+      ["effect", "TEXT"],
+      ["trigger_text", "TEXT"],
+      ["block_number", "INTEGER"],
+    ] as const) {
+      if (!hasColumn(db, "cards", column)) {
+        db.execSync(`ALTER TABLE cards ADD COLUMN ${column} ${type};`);
+      }
+    }
+    // Existing installs have no effect text yet. Dropping the stored commit
+    // makes the next launch offer a sync that fills it in.
+    db.execSync(`DELETE FROM settings WHERE key = 'cardsCommit';`);
+  },
+  (db) => {
+    db.execSync(`
+      CREATE TABLE IF NOT EXISTS sets (
+        set_id TEXT PRIMARY KEY NOT NULL,
+        name TEXT
+      );
+
+      -- Existing installs already hold their cards, so seed the set list from
+      -- them and the sets show up immediately; names arrive on the next refresh.
+      INSERT OR IGNORE INTO sets (set_id)
+      SELECT DISTINCT set_id FROM cards
+      WHERE set_id GLOB 'OP[0-9]*' OR set_id GLOB 'EB[0-9]*'
+         OR set_id GLOB 'ST[0-9]*' OR set_id GLOB 'PRB[0-9]*';
+    `);
   },
 ];
 
